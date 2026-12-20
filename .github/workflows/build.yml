@@ -1,27 +1,23 @@
-name: Build
+
+name: Debug Build
 
 on:
+  workflow_dispatch:
   push:
     branches: [main, master]
-  workflow_dispatch:
 
 jobs:
-  build:
+  debug:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: Install dependencies
-        working-directory: ./client
-        run: npm install
-
-      - name: Build
-        working-directory: ./client
-        run: npm run build
+      - name: Show project files
+        run: |
+          echo "=== ROOT ==="
+          pwd
+          ls -la
+          echo "=== ALL FILES ==="
+          find . -maxdepth 3 -type f | sort | head -300
