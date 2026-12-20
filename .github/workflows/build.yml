@@ -1,5 +1,4 @@
-
-name: Build
+name: WEXOR DeathClient Build
 
 on:
   push:
@@ -14,39 +13,71 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Unpack project ZIP
+      - name: Show repository files
+        run: |
+          echo "=== Repository ==="
+          pwd
+          ls -lah
+          echo "=== Files ==="
+          find . -path './.git' -prune -o -type f -print | head -150
+
+      - name: Validate and unpack ZIP archives
         shell: bash
         run: |
           shopt -s nullglob
-          for z in ./*.zip; do
-            echo "Распаковываю $z"
-            unzip -oq "$z" -d .
+          archives=(./*.zip)
+
+          if [ ${#archives[@]} -eq 0 ]; then
+            echo "No ZIP archives found. Checking for an already extracted project."
+            exit 0
+          fi
+
+          mkdir -p extracted
+
+          for z in "${archives[@]}"; do
+            echo "================================"
+            echo "Checking: $z"
+            echo "================================"
+
+            ls -lh "$z"
+            file "$z"
+            xxd -l 16 "$z" || true
+
+            if ! unzip -t "$z"; then
+              echo "::error::Invalid or damaged ZIP archive: $z"
+              echo "Upload a valid ZIP archive."
+              exit 1
+            fi
+
+            echo "Extracting: $z"
+            unzip -oq "$z" -d extracted
           done
 
-      - name: Find project root
+      - name: Find Gradle project
         id: root
         shell: bash
         run: |
           FILE=$(find . \
+            \( -path './.git' -o -path './.github' \) -prune -o \
             \( -name build.gradle -o -name build.gradle.kts \) \
             -not -path '*/build/*' \
-            -not -path './.git/*' \
             -print -quit)
 
           if [ -z "$FILE" ]; then
-            echo "::error::Gradle build file not found!"
-            find . -path './.git' -prune -o -print | head -100
+            echo "::error::build.gradle or build.gradle.kts not found!"
+            find . -path './.git' -prune -o -type f -print | head -150
             exit 1
           fi
 
           DIR=$(dirname "$FILE")
-          echo "Project found: $DIR"
+
+          echo "Project root: $DIR"
           echo "dir=$DIR" >> "$GITHUB_OUTPUT"
 
-      - name: Set up JDK 21
+      - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -55,10 +86,12 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build
+      - name: Build DeathClient
         working-directory: ${{ steps.root.outputs.dir }}
         shell: bash
         run: |
+          echo "Starting Gradle build..."
+
           if [ -f gradlew ]; then
             chmod +x gradlew
             ./gradlew build --no-daemon --stacktrace
@@ -66,7 +99,16 @@ jobs:
             gradle build --no-daemon --stacktrace
           fi
 
-      - name: Upload JAR
+      - name: List generated JAR files
+        working-directory: ${{ steps.root.outputs.dir }}
+        run: |
+          echo "=== build/libs ==="
+          ls -lah build/libs/ || true
+
+          echo "=== JAR files ==="
+          find build/libs -maxdepth 1 -type f -name '*.jar' -print
+
+      - name: Upload DeathClient JAR
         uses: actions/upload-artifact@v4
         with:
           name: DeathClientDLC
