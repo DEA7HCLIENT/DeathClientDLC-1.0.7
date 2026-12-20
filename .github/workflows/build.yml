@@ -1,96 +1,29 @@
-name: WEXOR DeathClient Build FIXED
+name: Build
 
 on:
-  workflow_dispatch:
   push:
     branches: [main, master]
   pull_request:
-
-permissions:
-  contents: read
+    branches: [main, master]
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify workflow
-        run: |
-          echo "WEXOR BUILD FIXED"
-          echo "Interactive ZIP recovery is disabled."
-
-      - name: Check ZIP archives
-        shell: bash
-        run: |
-          shopt -s nullglob
-          files=(./*.zip)
-
-          for f in "${files[@]}"; do
-            echo "Checking $f"
-
-            if ! unzip -t "$f" >/dev/null 2>&1; then
-              echo "::error::Invalid ZIP: $f"
-              exit 1
-            fi
-          done
-
-      - name: Extract ZIP
-        shell: bash
-        run: |
-          mkdir -p extracted
-          shopt -s nullglob
-
-          for f in ./*.zip; do
-            unzip -oq "$f" -d extracted
-          done
-
-      - name: Find Gradle project
-        id: root
-        shell: bash
-        run: |
-          FILE=$(find . \
-            \( -path './.git' -o -path './.github' \) -prune -o \
-            \( -name build.gradle -o -name build.gradle.kts \) \
-            -not -path '*/build/*' \
-            -print -quit)
-
-          if [ -z "$FILE" ]; then
-            echo "::error::Gradle project not found"
-            exit 1
-          fi
-
-          DIR=$(dirname "$FILE")
-          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
-          echo "Found: $DIR"
-
-      - name: Java 21
-        uses: actions/setup-java@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          distribution: temurin
-          java-version: '21'
-          cache: gradle
+          node-version: 22
 
-      - name: Gradle setup
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Build
-        working-directory: ${{ steps.root.outputs.dir }}
+      - name: Install dependencies
         run: |
-          if [ -f gradlew ]; then
-            chmod +x gradlew
-            ./gradlew build --no-daemon --stacktrace
-          else
-            gradle build --no-daemon --stacktrace
-          fi
+          npm install
 
-      - name: Upload JAR
-        uses: actions/upload-artifact@v4
-        with:
-          name: DeathClientDLC
-          path: ${{ steps.root.outputs.dir }}/build/libs/*.jar
-          if-no-files-found: error
-          retention-days: 14
+      - name: Build project
+        run: |
+          npm run build
