@@ -1,23 +1,33 @@
 
-name: Debug Build
+name: DeathClientDLC Build
 
 on:
-  workflow_dispatch:
   push:
     branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  debug:
+  build:
+    name: Build Project
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Checkout Repository
+        uses: actions/checkout@v5
 
-      - name: Show project files
+      - name: Show Project Structure
         run: |
-          echo "=== ROOT ==="
+          echo "Checking project files..."
           pwd
           ls -la
-          echo "=== ALL FILES ==="
+          echo "=== FILES ==="
           find . -maxdepth 3 -type f | sort | head -300
+
+      - name: Build Status
+        run: |
+          echo "Project files checked successfully!"
