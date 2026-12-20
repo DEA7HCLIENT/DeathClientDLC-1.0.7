@@ -11,11 +11,11 @@ permissions:
 
 jobs:
   build:
-    name: Build Minecraft Fabric Mod
+    name: Build Fabric JAR
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Repository
+      - name: Checkout
         uses: actions/checkout@v5
 
       - name: Setup Java 21
@@ -29,38 +29,47 @@ jobs:
         with:
           gradle-version: '9.2.1'
 
+      - name: Extract Project ZIP
+        run: |
+          ZIP=$(find . -maxdepth 1 -type f -name "*.zip" | head -n 1)
+
+          if [ -z "$ZIP" ]; then
+            echo "ERROR: Project ZIP not found!"
+            exit 1
+          fi
+
+          echo "Found archive: $ZIP"
+          mkdir -p extracted
+          unzip -q "$ZIP" -d extracted
+
       - name: Find Gradle Project
         id: project
-        shell: bash
         run: |
-          echo "Searching for Gradle project..."
-
-          FILE=$(find . -type f -name settings.gradle \
-            -not -path '*/.gradle/*' | head -n 1)
+          FILE=$(find extracted -type f -name settings.gradle | head -n 1)
 
           if [ -z "$FILE" ]; then
-            FILE=$(find . -type f -name settings.gradle.kts \
-              -not -path '*/.gradle/*' | head -n 1)
+            FILE=$(find extracted -type f -name settings.gradle.kts | head -n 1)
           fi
 
           if [ -z "$FILE" ]; then
-            echo "ERROR: settings.gradle not found!"
-            find . -maxdepth 5 -type f | sort
+            echo "ERROR: Gradle project not found!"
+            find extracted -maxdepth 5 -type f
             exit 1
           fi
 
           DIR=$(dirname "$FILE")
           echo "dir=$DIR" >> "$GITHUB_OUTPUT"
-          echo "Found project: $DIR"
+          echo "Project found: $DIR"
 
       - name: Build Fabric Mod
-        working-directory: ${{ steps.project.outputs.dir }}
-        run: gradle clean build --no-daemon
+        run: |
+          cd "${{ steps.project.outputs.dir }}"
+          gradle clean build --no-daemon
 
       - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
-          name: DeathClientDLC-Minecraft-1.21.11
+          name: DeathClientDLC-1.21.11-JAR
           path: ${{ steps.project.outputs.dir }}/build/libs/*.jar
           if-no-files-found: error
           retention-days: 30
