@@ -13,47 +13,51 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Show repository files
+      - name: Install ZIP tools
         run: |
-          echo "=== Repository ==="
-          pwd
-          ls -lah
-          echo "=== Files ==="
-          find . -path './.git' -prune -o -type f -print | head -150
+          sudo apt-get update
+          sudo apt-get install -y unzip zip
 
-      - name: Validate and unpack ZIP archives
+      - name: Extract project archives
         shell: bash
         run: |
+          RED='\033[31m'
+          GREEN='\033[32m'
+          RESET='\033[0m'
+
           shopt -s nullglob
           archives=(./*.zip)
 
+          mkdir -p extracted
+
           if [ ${#archives[@]} -eq 0 ]; then
-            echo "No ZIP archives found. Checking for an already extracted project."
+            echo -e "${RED}No ZIP archives found. Checking extracted project...${RESET}"
             exit 0
           fi
 
-          mkdir -p extracted
-
           for z in "${archives[@]}"; do
-            echo "================================"
             echo "Checking: $z"
-            echo "================================"
 
-            ls -lh "$z"
-            file "$z"
-            xxd -l 16 "$z" || true
+            if unzip -t "$z" >/dev/null 2>&1; then
+              echo -e "${GREEN}ZIP archive is valid.${RESET}"
+              unzip -oq "$z" -d extracted
+            else
+              echo -e "${RED}ZIP is damaged. Trying recovery...${RESET}"
 
-            if ! unzip -t "$z"; then
-              echo "::error::Invalid or damaged ZIP archive: $z"
-              echo "Upload a valid ZIP archive."
-              exit 1
+              recovered="${z%.zip}_recovered.zip"
+              zip -FF "$z" --out "$recovered" || true
+
+              if [ -f "$recovered" ] && unzip -t "$recovered" >/dev/null 2>&1; then
+                echo -e "${GREEN}ZIP recovery successful.${RESET}"
+                unzip -oq "$recovered" -d extracted
+              else
+                echo -e "${RED}ERROR: ZIP recovery failed.${RESET}"
+                exit 1
+              fi
             fi
-
-            echo "Extracting: $z"
-            unzip -oq "$z" -d extracted
           done
 
       - name: Find Gradle project
@@ -67,14 +71,12 @@ jobs:
             -print -quit)
 
           if [ -z "$FILE" ]; then
-            echo "::error::build.gradle or build.gradle.kts not found!"
-            find . -path './.git' -prune -o -type f -print | head -150
+            echo "::error::Gradle project not found!"
             exit 1
           fi
 
           DIR=$(dirname "$FILE")
-
-          echo "Project root: $DIR"
+          echo "Project directory: $DIR"
           echo "dir=$DIR" >> "$GITHUB_OUTPUT"
 
       - name: Set up Java 21
@@ -90,8 +92,6 @@ jobs:
         working-directory: ${{ steps.root.outputs.dir }}
         shell: bash
         run: |
-          echo "Starting Gradle build..."
-
           if [ -f gradlew ]; then
             chmod +x gradlew
             ./gradlew build --no-daemon --stacktrace
@@ -99,14 +99,12 @@ jobs:
             gradle build --no-daemon --stacktrace
           fi
 
-      - name: List generated JAR files
+      - name: Show build results
+        if: always()
         working-directory: ${{ steps.root.outputs.dir }}
         run: |
-          echo "=== build/libs ==="
-          ls -lah build/libs/ || true
-
-          echo "=== JAR files ==="
-          find build/libs -maxdepth 1 -type f -name '*.jar' -print
+          echo "=== Generated JAR files ==="
+          find build/libs -maxdepth 1 -name '*.jar' -print 2>/dev/null || true
 
       - name: Upload DeathClient JAR
         uses: actions/upload-artifact@v4
